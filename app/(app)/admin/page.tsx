@@ -1,5 +1,6 @@
 import { DeleteUserButton } from '../../components/DeleteUserButton';
 import { SettingsForm } from '../../components/SettingsForm';
+import { SupervisionPanel } from '../../components/SupervisionPanel';
 import { listUsersWithStats, recentRuns } from '@/db/admin';
 import { getSettings } from '@/db/settings';
 import { describeRunError } from '@/lib/run-errors';
@@ -9,6 +10,10 @@ const fmt = (d: Date | string | null) =>
   d ? new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) : '—';
 
 const yesNo = (v: boolean) => (v ? '✓' : <span className="text-red-600">✗</span>);
+
+// La supervision doit montrer l'état réel, pas une version mise en cache : sans cette
+// ligne, Next.js servirait un rendu figé et la page mentirait sur la santé du pipeline.
+export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
   const adminId = await requireAdmin(); // 404 pour tout autre compte
@@ -20,6 +25,8 @@ export default async function AdminPage() {
         <h1 className="mb-4 text-lg font-semibold">Administration · Réglages</h1>
         <SettingsForm initial={settings} userCount={users.length} />
       </section>
+
+      <SupervisionPanel userId={adminId} />
 
       <section className="rounded-xl border bg-white">
         <h2 className="border-b px-6 py-3 font-semibold">
