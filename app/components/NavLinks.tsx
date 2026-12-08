@@ -6,13 +6,14 @@ import { usePathname } from 'next/navigation';
 // Icônes en SVG inline (pas de bibliothèque) : 4 tracés simples, aucune requête réseau
 const ICONS: Record<string, React.ReactNode> = {
   offers: <path d="M4 7h16M4 12h16M4 17h10" />,
+  send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
   applications: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   companies: <><path d="M3 21h18M5 21V7l7-4 7 4v14" /><path d="M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01" /></>,
   profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
   admin: <><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /><path d="M9 12l2 2 4-4" /></>,
 };
 
-export interface NavItem { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
+export interface NavItem { href: string; label: string; icon: keyof typeof ICONS; badge?: number; badgeTitle?: string }
 
 /**
  * Liens de navigation avec l'onglet actif mis en évidence (d'où le composant client : usePathname).
@@ -44,7 +45,7 @@ export function NavLinks({ items, variant = 'bar' }: { items: NavItem[]; variant
                 {icon(item)}
                 {item.label}
                 {!!item.badge && (
-                  <span className="absolute left-1/2 top-0.5 ml-2 rounded-full bg-blue-600 px-1.5 text-[10px] font-semibold leading-4 text-white" title={badgeTitle(item.badge)}>
+                  <span className="absolute left-1/2 top-0.5 ml-2 rounded-full bg-blue-600 px-1.5 text-[10px] font-semibold leading-4 text-white" title={item.badgeTitle ?? badgeTitle(item.badge)}>
                     {item.badge}
                   </span>
                 )}
@@ -73,7 +74,7 @@ export function NavLinks({ items, variant = 'bar' }: { items: NavItem[]; variant
                 icônes seules pour que l'en-tête tienne, libellé gardé pour les lecteurs d'écran */}
             <span className="sr-only lg:not-sr-only">{item.label}</span>
             {!!item.badge && (
-              <span className="rounded-full bg-blue-600 px-1.5 text-xs font-semibold leading-5 text-white" title={badgeTitle(item.badge)}>
+              <span className="rounded-full bg-blue-600 px-1.5 text-xs font-semibold leading-5 text-white" title={item.badgeTitle ?? badgeTitle(item.badge)}>
                 {item.badge}
               </span>
             )}

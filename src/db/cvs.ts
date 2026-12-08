@@ -18,6 +18,7 @@ export async function listCvs(userId: string) {
       fileName: cvs.fileName,
       fileSize: cvs.fileSize,
       text: cvs.text,
+      lang: cvs.lang,
       createdAt: cvs.createdAt,
       active: sql<boolean>`${cvs.id} = ${profiles.activeCvId}`,
     })
@@ -45,7 +46,7 @@ export async function activateCv(userId: string, cvId: string): Promise<boolean>
   });
 }
 
-export interface NewCv { name: string; text: string; fileName: string | null; fileData: Buffer | null }
+export interface NewCv { name: string; text: string; fileName: string | null; fileData: Buffer | null; lang: 'fr' | 'en' | null }
 
 /** Ajoute un CV. Le tout premier devient automatiquement le CV actif. Renvoie son id. */
 export async function createCv(userId: string, input: NewCv): Promise<string> {
@@ -55,6 +56,13 @@ export async function createCv(userId: string, input: NewCv): Promise<string> {
   const [profile] = await db.select({ activeCvId: profiles.activeCvId }).from(profiles).where(eq(profiles.userId, userId));
   if (!profile?.activeCvId) await activateCv(userId, row.id);
   return row.id;
+}
+
+/** Langue du CV (pour choisir celui de la langue de l'offre). */
+export async function setCvLang(userId: string, cvId: string, lang: 'fr' | 'en' | null): Promise<boolean> {
+  const rows = await db.update(cvs).set({ lang, updatedAt: new Date() })
+    .where(and(eq(cvs.userId, userId), eq(cvs.id, cvId))).returning({ id: cvs.id });
+  return rows.length === 1;
 }
 
 export async function renameCv(userId: string, cvId: string, name: string): Promise<boolean> {
@@ -82,7 +90,7 @@ export async function deleteCv(userId: string, cvId: string): Promise<'deleted' 
   });
 }
 
-/** Le fichier PDF d'un CV, seulement si c'est le sien. */
+/** Le fichier d'un CV (PDF ou Word), seulement si c'est le sien. */
 export async function getCvFile(userId: string, cvId: string) {
   const [row] = await db.select({ fileName: cvs.fileName, fileData: cvs.fileData })
     .from(cvs).where(and(eq(cvs.userId, userId), eq(cvs.id, cvId)));

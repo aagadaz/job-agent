@@ -1,11 +1,12 @@
 'use client';
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
-import { activateCvAction, addCv, deleteCvAction, renameCvAction, rescoreAction, type CvActionResult } from '../cv-actions';
+import { activateCvAction, addCv, deleteCvAction, renameCvAction, rescoreAction, setCvLangAction, type CvActionResult } from '../cv-actions';
 import { ResultMessage } from './ResultMessage';
 
 export interface CvView {
   id: string; name: string; fileName: string | null; fileSize: number | null; text: string; createdAt: string; active: boolean;
+  lang: 'fr' | 'en' | null;
 }
 
 const input = 'w-full rounded-md border px-3 py-2 text-sm';
@@ -56,6 +57,23 @@ function CvItem({ cv }: { cv: CvView }) {
           aria-label="Nom du CV"
           className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 font-medium hover:border-gray-200 focus:border-gray-300 focus:outline-none"
         />
+        {/* Langue : l'agent joint le CV de la langue de l'offre aux candidatures préparées */}
+        <select
+          value={cv.lang ?? ''}
+          onChange={e => run(() => setCvLangAction(cv.id, e.target.value))}
+          aria-label="Langue du CV"
+          title="Langue du CV : l'onglet « À envoyer » joint le CV de la langue de l'offre"
+          className="rounded-full border-0 bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700"
+        >
+          <option value="">Langue ?</option>
+          <option value="fr">Français</option>
+          <option value="en">Anglais</option>
+        </select>
+        {cv.fileName?.toLowerCase().endsWith('.docx') && (
+          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800" title="Fichier Word : l'agent peut l'adapter à chaque offre (titre, ordre des compétences)">
+            Word · adaptable
+          </span>
+        )}
         {cv.active && (
           <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800" title="C'est ce CV qui note les offres et rédige les lettres par défaut">
             Utilisé pour la notation
@@ -73,7 +91,7 @@ function CvItem({ cv }: { cv: CvView }) {
         )}
         {cv.fileName && (
           <a href={`/api/cvs/${cv.id}`} target="_blank" rel="noopener noreferrer" className="py-1 text-blue-700 hover:underline">
-            Ouvrir le PDF
+            {cv.fileName.toLowerCase().endsWith('.docx') ? 'Télécharger le Word' : 'Ouvrir le PDF'}
           </a>
         )}
         {confirming ? (
@@ -113,8 +131,19 @@ function AddCvForm({ first }: { first: boolean }) {
           <input name="name" required maxLength={80} placeholder="Ex. CV data FR, CV anglais…" className={`mt-1 ${input}`} />
         </label>
         <label className="block text-sm">
-          Fichier PDF <span className="text-gray-500">(4 Mo maximum, conservé pour être retéléchargé)</span>
-          <input name="file" type="file" accept="application/pdf" className="mt-1 block w-full min-w-0 text-sm" />
+          Fichier PDF ou Word <span className="text-gray-500">(4 Mo maximum, conservé pour être retéléchargé)</span>
+          <input name="file" type="file" accept="application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="mt-1 block w-full min-w-0 text-sm" />
+          <span className="mt-1 block text-xs text-gray-500">
+            Un CV Word (.docx) peut être adapté à chaque offre par l&apos;agent (titre, ordre des compétences) ; un PDF est joint tel quel.
+          </span>
+        </label>
+        <label className="block text-sm">
+          Langue du CV
+          <select name="lang" defaultValue="" className={`mt-1 ${input}`}>
+            <option value="">Non précisée</option>
+            <option value="fr">Français</option>
+            <option value="en">Anglais</option>
+          </select>
         </label>
         <label className="block text-sm">
           …ou coller le texte du CV

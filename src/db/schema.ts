@@ -52,6 +52,11 @@ export const profiles = pgTable('profiles', {
   sheetGid: integer('sheet_gid'),
   // Objectif de candidatures par semaine (tableau de bord de l'onglet Candidatures)
   weeklyGoal: integer('weekly_goal').notNull().default(10),
+  // ─── Candidatures préparées (onglet « À envoyer ») ───
+  // Note minimale pour qu'une offre soit préparée chaque jour (CV adapté + lettre)
+  applyThreshold: integer('apply_threshold').notNull().default(50),
+  // Réponses types des formulaires de candidature (disponibilité, prétentions…), à copier
+  applyAnswers: jsonb('apply_answers').$type<Record<string, string>>().notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -237,6 +242,29 @@ export const cvs = pgTable('cvs', {
   fileData: bytea('file_data'),
   fileSize: integer('file_size'),
   text: text('text').notNull(),
+  // Langue du CV ('fr' | 'en') : l'agent prend celui de la langue de l'offre. null = non précisée
+  lang: text('lang').$type<'fr' | 'en'>(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('cvs_user_idx').on(t.userId)]);
+
+// ─── Candidatures préparées par l'agent (onglet « À envoyer ») ───
+// Une ligne par (utilisateur, offre). L'agent ne fait que PRÉPARER : l'envoi reste un geste de
+// l'utilisateur (formulaires protégés par CAPTCHA, questions auxquelles lui seul peut répondre).
+// Le CV adapté n'est pas stocké : seules les retouches le sont (tailoring), et le .docx est
+// régénéré à la demande à partir du CV d'origine. La lettre est dans user_offers.cover_letter.
+export const applyPacks = pgTable('apply_packs', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  offerId: uuid('offer_id').notNull().references(() => offers.id, { onDelete: 'cascade' }),
+  status: text('status').$type<'ready' | 'sent' | 'skipped' | 'error'>().notNull().default('ready'),
+  lang: text('lang').$type<'fr' | 'en'>().notNull(),
+  cvId: uuid('cv_id').references(() => cvs.id, { onDelete: 'set null' }),
+  // { title, skills: [{ label, items }] } ; null = CV joint tel quel (PDF, ou rien à adapter)
+  tailoring: jsonb('tailoring').$type<{ title: string | null; skills: { label: string; items: string[] }[] }>(),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.offerId] }),
+  index('apply_packs_user_status_idx').on(t.userId, t.status),
+]);

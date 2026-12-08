@@ -12,6 +12,7 @@ import { dedupeAcrossSources } from './lib/dedupe';
 import { excludeByTitle, includeByTitle, keepInCountries } from './lib/prefilter';
 import { COUNTRIES, type SearchArea } from './lib/countries';
 import { scoreOffers } from './lib/scorer';
+import { preparePacks } from './lib/pack-runner';
 import type { JobDetail } from './lib/types';
 import { normalizeUrl } from './lib/url';
 import { classifyContract, contractWanted } from './lib/contracts';
@@ -82,6 +83,9 @@ async function collect(userId: string, keywords: string[], areas: SearchArea[], 
   });
 }
 
+// Candidatures préparées par passage et par utilisateur : borne le coût (1 lettre = 1 appel Sonnet)
+const PACKS_PER_RUN = 8;
+
 /** Pipeline complet pour UN utilisateur. Lève une erreur en cas d'échec. */
 async function processUser({ user, profile }: ActiveUser): Promise<Record<string, number>> {
   const mode = searchMode({ hasKey: !!user.anthropicKeyEncrypted, hasCv: !!profile.cvText, keywords: profile.keywords });
@@ -146,11 +150,26 @@ async function processUser({ user, profile }: ActiveUser): Promise<Record<string
   const kept = inserted.kept - tooSenior.size;
   const rejected = inserted.rejected + tooSenior.size;
 
+  // Préparation des candidatures (onglet « À envoyer ») : CV adapté + lettre pour les offres
+  // au-dessus du seuil. Plafonnée par passage (une lettre = un appel Sonnet). Son échec ne doit
+  // pas faire échouer la recherche, qui a déjà réussi.
+  let packs = { prepared: 0, failed: 0, noCv: false };
+  if (client) {
+    try {
+      packs = await preparePacks(user.id, client, PACKS_PER_RUN);
+      if (packs.noCv) console.log('   📭 Candidatures non préparées : aucun CV dans la bibliothèque');
+      else console.log(`   📨 ${packs.prepared} candidature(s) préparée(s)${packs.failed ? `, ${packs.failed} en échec` : ''}`);
+    } catch (err) {
+      console.warn(`   ⚠️ Préparation des candidatures en échec : ${(err as Error).message}`);
+    }
+  }
+
   return {
     fetched: fetched.length, unique: unique.length, afterFilters: filtered.length,
     new: batch.length, deferred: fresh.length - batch.length, kept, rejected,
     unscored: mode === 'unscored' ? 1 : 0,
     tooSenior: tooSenior.size, expired: feed.expired, scoreFailed,
+    packsPrepared: packs.prepared, packsFailed: packs.failed,
   };
 }
 

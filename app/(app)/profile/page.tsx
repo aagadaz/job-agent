@@ -3,6 +3,7 @@ import { ProfileForm } from '../../components/ProfileForm';
 import { CvLibrary } from '../../components/CvLibrary';
 import { MAX_CVS, listCvs } from '@/db/cvs';
 import { SheetForm } from '../../components/SheetForm';
+import { ApplySettingsForm } from '../../components/apply/ApplySettingsForm';
 import { getUserWithProfile } from '@/db/dashboard';
 import { decrypt, maskSecret } from '@/lib/crypto';
 import { serviceAccountEmail } from '@/lib/google-auth';
@@ -65,6 +66,14 @@ export default async function ProfilePage() {
           d&apos;être enregistrée ; les appels de notation sont facturés sur cette clé.
         </p>
         <ApiKeyForm masked={masked} />
+      </section>
+      <section id="apply" className="h-fit scroll-mt-20 rounded-xl border bg-white p-4 sm:p-6 lg:col-start-2">
+        <h2 className="mb-1 text-lg font-semibold">Candidatures préparées</h2>
+        <p className="mb-4 text-sm text-gray-600">
+          Chaque matin, l&apos;agent prépare les offres au-dessus de ce seuil dans l&apos;onglet « À envoyer » : CV de la langue
+          de l&apos;offre (indique la langue de chaque CV ci-dessus) et lettre. Tu envoies toi-même.
+        </p>
+        <ApplySettingsForm threshold={profile?.applyThreshold ?? 50} answers={profile?.applyAnswers ?? {}} />
       </section>
       <section className="h-fit rounded-xl border bg-white p-4 sm:p-6 lg:col-start-2">
         <h2 className="mb-1 text-lg font-semibold">Google Sheet des candidatures</h2>

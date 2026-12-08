@@ -2,15 +2,17 @@ import Link from 'next/link';
 import { auth, signOut } from '@/auth';
 import { isAdmin, requireUserId } from '@/lib/session';
 import { countNewOffers } from '@/db/dashboard';
+import { countReadyPacks } from '@/db/apply-packs';
 import { NavLinks, type NavItem } from '../components/NavLinks';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const userId = await requireUserId(); // toutes les pages de ce groupe exigent une connexion
-  const [session, admin, fresh] = await Promise.all([auth(), isAdmin(), countNewOffers(userId)]);
+  const [session, admin, fresh, ready] = await Promise.all([auth(), isAdmin(), countNewOffers(userId), countReadyPacks(userId)]);
 
   const items: NavItem[] = [
     { href: '/offers', label: 'Offres', icon: 'offers', badge: fresh },
+    { href: '/apply', label: 'À envoyer', icon: 'send', badge: ready, badgeTitle: `${ready} candidature(s) prête(s) à envoyer` },
     { href: '/applications', label: 'Candidatures', icon: 'applications' },
     { href: '/companies', label: 'Entreprises', icon: 'companies' },
     { href: '/profile', label: 'Profil', icon: 'profile' },

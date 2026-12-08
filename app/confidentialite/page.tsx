@@ -38,9 +38,10 @@ export default function PrivacyPage() {
       <Section title="Quelles données collectons-nous ?">
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Compte</b> : ton adresse e-mail, et ton nom s&apos;il est transmis par Google lors de la connexion. Si tu te connectes par lien e-mail, une empreinte (hachage SHA-256) du lien (jamais le lien lui-même) est conservée 15 minutes au plus.</li>
-          <li><b>CV</b> : les CV que tu ajoutes dans ta bibliothèque (Profil → Mes CV) : leur <b>texte</b> extrait et, si tu as envoyé un PDF, le <b>fichier</b> lui-même, pour que tu puisses le retélécharger. Tu peux supprimer chaque CV à tout moment.</li>
+          <li><b>CV</b> : les CV que tu ajoutes dans ta bibliothèque (Profil → Mes CV) : leur <b>texte</b> extrait et, si tu as envoyé un PDF ou un Word, le <b>fichier</b> lui-même, pour que tu puisses le retélécharger. Tu peux supprimer chaque CV à tout moment.</li>
           <li><b>Préférences de recherche</b> : mots-clés, zones (pays, villes), filtres, seuil de notation, entreprises suivies.</li>
           <li><b>Clé API Claude</b> : stockée <b>chiffrée</b> (AES-256-GCM) ; elle n&apos;est jamais réaffichée en clair.</li>
+          <li><b>Candidatures préparées</b> : pour chaque offre préparée, le CV choisi, les retouches apportées (titre, ordre des compétences) et la lettre ; tes réponses types (disponibilité, prétentions…) que tu saisis dans le Profil. Rien n&apos;est envoyé aux entreprises : c&apos;est toi qui postules.</li>
           <li><b>Suivi des candidatures et contacts</b> : les candidatures et les contacts (nom, rôle, coordonnées professionnelles) que tu saisis toi-même. Ils ne sont visibles que par toi et supprimés avec ton compte.</li>
           <li><b>Résultats</b> : les offres trouvées, leur note, ton statut de candidature, et l&apos;identifiant de ton Google Sheet si tu en connectes un.</li>
           <li><b>Historique technique</b> : date et résultat de chaque recherche, messages d&apos;erreur.</li>
@@ -59,7 +60,7 @@ export default function PrivacyPage() {
       <Section title="Avec qui sont-elles partagées ?">
         <p>Avec les seuls prestataires techniques nécessaires au service :</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li><b>Anthropic</b> (Claude) : le texte de ton CV et les offres sont envoyés à l&apos;API Claude, avec ta propre clé, pour les noter.</li>
+          <li><b>Anthropic</b> (Claude) : le texte de ton CV et les offres sont envoyés à l&apos;API Claude, avec ta propre clé, pour les noter, adapter l&apos;ordre des compétences de ton CV et rédiger les lettres.</li>
           <li><b>Google</b> : connexion (Google Sign-In), envoi des e-mails de connexion (Gmail) et, si tu l&apos;actives, écriture dans ton Google Sheet.</li>
           <li><b>Vercel</b> (hébergement du site), <b>Neon</b> (base de données), <b>GitHub</b> (exécution des recherches quotidiennes).</li>
           <li><b>Sources d&apos;offres</b> (Adzuna, pages carrières des entreprises) : elles ne reçoivent que des mots-clés de recherche, jamais ton identité ni ton CV.</li>

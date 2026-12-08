@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUserId } from '@/lib/session';
 import { extractPdfText } from '@/lib/cv-analyzer';
-import { MAX_CVS, activateCv, countCvs, createCv, deleteCv, getActiveCvId, renameCv } from '@/db/cvs';
+import { docxText, isDocx } from '@/lib/docx-cv';
+import { MAX_CVS, activateCv, countCvs, createCv, deleteCv, getActiveCvId, renameCv, setCvLang } from '@/db/cvs';
 import { startRescore } from '@/lib/rescore-trigger';
 
 // Server actions de la bibliothèque de CV. Comme partout : session revérifiée, chaque champ
@@ -17,15 +18,18 @@ const MAX_CV_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 50_000;
 const Name = z.string().trim().min(1, 'Donne un nom à ce CV (ex. « CV data FR »).').max(80, 'Nom trop long (80 caractères maximum).');
 const Id = z.string().uuid();
+const Lang = z.enum(['fr', 'en', '']).transform(v => (v === '' ? null : v));
 
 const refresh = () => { revalidatePath('/profile'); revalidatePath('/offers', 'layout'); };
 
-/** Ajout d'un CV : un PDF (texte extrait, fichier conservé) ou un texte collé. */
+/** Ajout d'un CV : un PDF ou un Word .docx (texte extrait, fichier conservé), ou un texte collé. */
 export async function addCv(_prev: CvActionResult | null, form: FormData): Promise<CvActionResult> {
   const userId = await requireUserId();
   const name = Name.safeParse(form.get('name') ?? '');
   if (!name.success) return { ok: false, message: name.error.issues[0].message };
   if ((await countCvs(userId)) >= MAX_CVS) return { ok: false, message: `${MAX_CVS} CV maximum : supprime-en un d'abord.` };
+  const lang = Lang.safeParse(String(form.get('lang') ?? ''));
+  if (!lang.success) return { ok: false, message: 'Langue invalide.' };
 
   const file = form.get('file');
   const pasted = String(form.get('text') ?? '').trim();
@@ -34,20 +38,25 @@ export async function addCv(_prev: CvActionResult | null, form: FormData): Promi
   let fileData: Buffer | null = null;
 
   if (file instanceof File && file.size > 0) {
-    if (file.type !== 'application/pdf') return { ok: false, message: 'Le CV doit être un PDF.' };
-    if (file.size > MAX_CV_BYTES) return { ok: false, message: 'PDF trop lourd (4 Mo maximum).' };
+    if (file.size > MAX_CV_BYTES) return { ok: false, message: 'Fichier trop lourd (4 Mo maximum).' };
     fileData = Buffer.from(await file.arrayBuffer());
+    // Le type annoncé par le navigateur ne prouve rien : on vérifie le CONTENU (signature)
+    const word = await isDocx(fileData);
+    const pdf = fileData.subarray(0, 5).toString('latin1') === '%PDF-';
+    if (!word && !pdf) return { ok: false, message: 'Le CV doit être un PDF ou un fichier Word (.docx).' };
     try {
-      text = (await extractPdfText(fileData)).trim();
+      text = (word ? await docxText(fileData) : await extractPdfText(fileData)).trim();
     } catch {
-      return { ok: false, message: 'Impossible de lire ce PDF : colle plutôt le texte du CV.' };
+      return { ok: false, message: 'Impossible de lire ce fichier : colle plutôt le texte du CV.' };
     }
-    if (!text) return { ok: false, message: 'Ce PDF ne contient pas de texte (scan ?) : colle le texte du CV.' };
-    fileName = file.name.replace(/[^\w.\- ()À-ÿ]/g, '_').slice(0, 120) || 'cv.pdf';
+    if (!text) return { ok: false, message: 'Ce fichier ne contient pas de texte (scan ?) : colle le texte du CV.' };
+    const ext = word ? '.docx' : '.pdf';
+    const base = file.name.replace(/\.(pdf|docx)$/i, '').replace(/[^\w.\- ()À-ÿ]/g, '_').slice(0, 110) || 'cv';
+    fileName = `${base}${ext}`;
   }
   if (!text) return { ok: false, message: 'Choisis un PDF ou colle le texte du CV.' };
 
-  const id = await createCv(userId, { name: name.data, text: text.slice(0, MAX_TEXT_CHARS), fileName, fileData });
+  const id = await createCv(userId, { name: name.data, text: text.slice(0, MAX_TEXT_CHARS), fileName, fileData, lang: lang.data });
   // « Utiliser ce CV pour noter mes offres » (coché par défaut). Le tout premier CV l'est d'office.
   if (form.get('useForScoring') === 'on') await activateCv(userId, id);
   const nowActive = (await getActiveCvId(userId)) === id;
@@ -55,6 +64,15 @@ export async function addCv(_prev: CvActionResult | null, form: FormData): Promi
   const rescore = nowActive ? (await startRescore(userId)).message : '';
   refresh();
   return { ok: true, message: `CV ajouté${nowActive ? ' et utilisé pour la notation' : ''}.${rescore ? ` ${rescore}` : ''}` };
+}
+
+export async function setCvLangAction(cvId: string, lang: string): Promise<CvActionResult> {
+  const userId = await requireUserId();
+  const parsed = z.object({ id: Id, lang: Lang }).safeParse({ id: cvId, lang });
+  if (!parsed.success) return { ok: false, message: 'Langue invalide.' };
+  const ok = await setCvLang(userId, parsed.data.id, parsed.data.lang);
+  refresh();
+  return ok ? { ok: true, message: '' } : { ok: false, message: 'CV introuvable.' };
 }
 
 export async function renameCvAction(cvId: string, name: string): Promise<CvActionResult> {
