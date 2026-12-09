@@ -6,7 +6,7 @@ import { DOCX_MIME, isDocx, tailorDocx } from '@/lib/docx-cv';
 // CV d'une candidature préparée. Le fichier adapté n'est stocké nulle part : il est régénéré à
 // chaque téléchargement à partir du CV d'origine et des retouches enregistrées (déterministe,
 // et le CV d'origine reste la seule source à tenir à jour). Filtré par l'utilisateur de la session.
-export async function GET(_req: Request, { params }: { params: Promise<{ offerId: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ offerId: string }> }) {
   const userId = (await auth())?.user?.id;
   if (!userId) return new Response('Non connecté', { status: 401 });
   const { offerId } = await params;
@@ -25,7 +25,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ offerId
   return new Response(new Uint8Array(body), {
     headers: {
       'Content-Type': word ? DOCX_MIME : 'application/pdf',
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+      // ?inline=1 : PDF affiché dans l'aperçu de la plateforme (iframe) au lieu d'être téléchargé
+      'Content-Disposition': `${!word && new URL(req.url).searchParams.get('inline') === '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

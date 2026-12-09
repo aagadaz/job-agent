@@ -135,7 +135,7 @@ export async function countReadyPacks(userId: string): Promise<number> {
 /** Ce qu'il faut pour générer le CV d'une préparation (téléchargement). */
 export async function getPackForDownload(userId: string, offerId: string) {
   const [row] = await db
-    .select({ company: offers.company, cvId: applyPacks.cvId, tailoring: applyPacks.tailoring })
+    .select({ company: offers.company, title: offers.title, cvId: applyPacks.cvId, tailoring: applyPacks.tailoring })
     .from(applyPacks)
     .innerJoin(offers, eq(offers.id, applyPacks.offerId))
     .where(and(eq(applyPacks.userId, userId), eq(applyPacks.offerId, offerId)));

@@ -89,11 +89,14 @@ function CvItem({ cv }: { cv: CvView }) {
             Utiliser pour la notation
           </button>
         )}
-        {cv.fileName && (
-          <a href={`/api/cvs/${cv.id}`} target="_blank" rel="noopener noreferrer" className="py-1 text-blue-700 hover:underline">
-            {cv.fileName.toLowerCase().endsWith('.docx') ? 'Télécharger le Word' : 'Ouvrir le PDF'}
-          </a>
-        )}
+        {cv.fileName && (cv.fileName.toLowerCase().endsWith('.docx') ? (
+          <>
+            <a href={`/cvs/${cv.id}`} className="py-1 font-medium text-blue-700 hover:underline">Voir</a>
+            <a href={`/api/cvs/${cv.id}`} className="py-1 text-blue-700 hover:underline">Télécharger le Word</a>
+          </>
+        ) : (
+          <a href={`/api/cvs/${cv.id}`} target="_blank" rel="noopener noreferrer" className="py-1 text-blue-700 hover:underline">Ouvrir le PDF</a>
+        ))}
         {confirming ? (
           <span className="inline-flex items-center gap-2">
             <button onClick={() => { setConfirming(false); run(() => deleteCvAction(cv.id)); }} className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white">

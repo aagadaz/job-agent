@@ -258,3 +258,118 @@ export async function tailorDocx(data: Uint8Array, tailoring: Tailoring): Promis
   zip.file(DOC_PATH, new XMLSerializer().serializeToString(doc));
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
+
+// ─── Aperçu dans la plateforme (sans Word) ───
+//
+// On ne convertit PAS en HTML (ce serait du balisage à injecter tel quel, risqué) : on produit
+// une STRUCTURE de données (blocs → paragraphes → morceaux de texte avec gras / italique / lien),
+// que React affiche avec ses propres balises. Tout texte reste du texte : aucune injection possible.
+// La mise en page suit le document : son tableau à deux colonnes (intitulé à gauche, dates à
+// droite) est rendu comme un tableau. Rendu fidèle au contenu, approché pour la forme.
+
+export interface PreviewRun { text: string; bold?: boolean; italic?: boolean; href?: string }
+export interface PreviewPara { runs: PreviewRun[]; bullet: boolean; heading: boolean; align: 'left' | 'right' | 'center'; changed: boolean }
+export interface PreviewCell { paras: PreviewPara[]; span: number }
+/** `cols` : largeur de chaque colonne de la grille du tableau, en % (fidèle au document). */
+export type PreviewBlock = { kind: 'p'; p: PreviewPara } | { kind: 'table'; cols: number[]; rows: PreviewCell[][] };
+
+/** Tous les paragraphes d'un aperçu, dans l'ordre (compter les passages adaptés…). */
+export const previewParagraphs = (blocks: PreviewBlock[]): PreviewPara[] =>
+  blocks.flatMap(b => (b.kind === 'p' ? [b.p] : b.rows.flatMap(cells => cells.flatMap(c => c.paras))));
+
+const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
+
+/** Liens du document : identifiant de relation → URL (seulement http(s) et mailto). */
+async function hyperlinkTargets(zip: JSZip): Promise<Map<string, string>> {
+  const xml = await zip.file('word/_rels/document.xml.rels')?.async('string');
+  const out = new Map<string, string>();
+  if (!xml) return out;
+  const rels = new DOMParser().parseFromString(xml, 'text/xml');
+  for (const rel of Array.from(rels.getElementsByTagName('Relationship'))) {
+    const target = rel.getAttribute('Target') ?? '';
+    if (/hyperlink$/.test(rel.getAttribute('Type') ?? '') && SAFE_HREF.test(target)) out.set(rel.getAttribute('Id') ?? '', target);
+  }
+  return out;
+}
+
+const hasProp = (r: Element, tag: string) => {
+  const el = byTag(r, tag)[0];
+  if (!el) return false;
+  const v = el.getAttributeNS(W, 'val') || el.getAttribute('w:val');
+  return v !== '0' && v !== 'false';
+};
+
+function previewPara(p: Element, links: Map<string, string>): Omit<PreviewPara, 'changed'> {
+  const runs: PreviewRun[] = [];
+  const pushRun = (r: Element, href?: string) => {
+    const text = runText(r);
+    if (!text) return;
+    const run: PreviewRun = { text, bold: hasProp(r, 'b') || undefined, italic: hasProp(r, 'i') || undefined, href };
+    const last = runs[runs.length - 1];
+    // Fusion des morceaux de même mise en forme (Word en découpe beaucoup)
+    if (last && last.bold === run.bold && last.italic === run.italic && last.href === run.href) last.text += text;
+    else runs.push(run);
+  };
+  for (const child of Array.from(p.childNodes)) {
+    const el = child as Element;
+    if (el.localName === 'r') pushRun(el);
+    else if (el.localName === 'hyperlink') {
+      const id = el.getAttributeNS(R_NS, 'id') || el.getAttribute('r:id') || '';
+      for (const r of byTag(el, 'r')) pushRun(r, links.get(id));
+    } else if (el.localName === 'smartTag' || el.localName === 'ins' || el.localName === 'sdt') {
+      for (const r of byTag(el, 'r')) pushRun(r);
+    }
+  }
+  const jc = byTag(p, 'jc')[0];
+  const jcVal = jc ? (jc.getAttributeNS(W, 'val') || jc.getAttribute('w:val') || '') : '';
+  const text = runs.map(r => r.text).join('').trim();
+  return {
+    runs,
+    bullet: byTag(p, 'numPr').length > 0,
+    heading: !!text && isHeading(text),
+    align: jcVal === 'right' || jcVal === 'end' ? 'right' : jcVal === 'center' ? 'center' : 'left',
+  };
+}
+
+/** Paragraphes dans l'ordre du document (même parcours que l'aperçu), pour comparer deux versions. */
+function orderedParagraphs(doc: Document): Element[] {
+  return byTag(doc, 'p');
+}
+
+/**
+ * Aperçu du document. `original` (facultatif) : la version d'origine, pour marquer `changed` les
+ * paragraphes modifiés par l'adaptation (titre, compétences, puces).
+ */
+export async function docxPreview(data: Uint8Array, original?: Uint8Array): Promise<PreviewBlock[]> {
+  const { zip, doc } = await load(data);
+  const links = await hyperlinkTargets(zip);
+  const before = original ? orderedParagraphs((await load(original)).doc).map(paragraphText) : null;
+  const index = new Map(orderedParagraphs(doc).map((p, i) => [p, i]));
+  const para = (p: Element): PreviewPara => {
+    const i = index.get(p) ?? -1;
+    const changed = !!before && i >= 0 && before[i] !== undefined && before[i] !== paragraphText(p);
+    return { ...previewPara(p, links), changed };
+  };
+  const body = byTag(doc, 'body')[0];
+  const blocks: PreviewBlock[] = [];
+  for (const child of Array.from(body?.childNodes ?? [])) {
+    const el = child as Element;
+    if (el.localName === 'p') blocks.push({ kind: 'p', p: para(el) });
+    else if (el.localName === 'tbl') {
+      const val = (e: Element | undefined, attr = 'w') => Number(e?.getAttributeNS(W, attr) || e?.getAttribute(`w:${attr}`) || 0);
+      const grid = byTag(el, 'gridCol').map(g => val(g));
+      const total = grid.reduce((a, b) => a + b, 0);
+      const cols = total > 0 ? grid.map(w => Math.round((w / total) * 1000) / 10) : [];
+      const rows = Array.from(el.childNodes).filter(n => (n as Element).localName === 'tr').map(tr =>
+        Array.from(tr.childNodes).filter(n => (n as Element).localName === 'tc').map(tc => ({
+          paras: byTag(tc as Element, 'p').map(para),
+          // Cellule fusionnée sur plusieurs colonnes (gridSpan) : le texte long prend toute la largeur
+          span: Math.max(1, val(byTag(tc as Element, 'gridSpan')[0], 'val')),
+        })),
+      );
+      blocks.push({ kind: 'table', cols, rows });
+    }
+  }
+  return blocks;
+}

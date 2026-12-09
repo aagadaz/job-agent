@@ -49,8 +49,11 @@ export function ApplyPackCard({ p, answers }: { p: PackView; answers: AnswerView
             <a href={p.url} target="_blank" rel="noopener noreferrer" className="rounded-md border px-3 py-1.5 font-medium hover:bg-gray-100">
               1 · Ouvrir l&apos;offre ↗
             </a>
-            <a href={`/api/packs/${p.offerId}/cv`} className="rounded-md border px-3 py-1.5 font-medium hover:bg-gray-100">
-              2 · Télécharger le CV {p.cvKind === 'docx' ? '(Word adapté)' : '(PDF)'}
+            <Link href={`/apply/${p.offerId}/cv`} className="rounded-md border px-3 py-1.5 font-medium hover:bg-gray-100">
+              2 · Voir le CV {p.cvKind === 'docx' ? 'adapté' : ''}
+            </Link>
+            <a href={`/api/packs/${p.offerId}/cv`} className="rounded-md border px-3 py-1.5 font-medium hover:bg-gray-100" title="Pour le déposer sur le site de l'entreprise">
+              Télécharger {p.cvKind === 'docx' ? '(Word)' : '(PDF)'}
             </a>
           </div>
           <p className="text-xs text-gray-500">
