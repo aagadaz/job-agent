@@ -1,9 +1,9 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { cvChoices, getApplySettings, getCvBytes, packCandidates, savePack } from '../db/apply-packs';
 import { setCoverLetter } from '../db/dashboard';
-import { detectLanguage, pickCv, tailorCv } from './apply-pack';
+import { detectLanguage, pickCv, rewriteBullets, tailorCv } from './apply-pack';
 import { generateCoverLetter } from './cover-letter';
-import { isDocx, readCvStructure } from './docx-cv';
+import { isDocx, readBullets, readCvStructure, type Bullet, type CvStructure } from './docx-cv';
 import { mapPool } from './concurrency';
 
 // Préparation des candidatures : utilisé par le worker quotidien et par le bouton
@@ -25,14 +25,22 @@ export async function preparePacks(userId: string, client: Anthropic, limit: num
   if (candidates.length === 0) return { prepared: 0, failed: 0, noCv: false };
   if (cvList.length === 0) return { prepared: 0, failed: 0, noCv: true };
 
-  // Structure de chaque CV Word, lue une seule fois par passage
-  const structures = new Map<string, Awaited<ReturnType<typeof readCvStructure>> | null>();
-  const structureOf = async (cvId: string) => {
-    if (!structures.has(cvId)) {
-      const file = await getCvBytes(userId, cvId);
-      structures.set(cvId, file && (await isDocx(file.data)) ? await readCvStructure(file.data).catch(() => null) : null);
+  // Structure (titre, compétences, puces) de chaque CV Word, lue une seule fois par passage
+  type Parsed = { structure: CvStructure; bullets: Bullet[] } | null;
+  const parsed = new Map<string, Promise<Parsed>>();
+  const parse = async (cvId: string): Promise<Parsed> => {
+    const file = await getCvBytes(userId, cvId);
+    if (!file || !(await isDocx(file.data))) return null;
+    try {
+      return { structure: await readCvStructure(file.data), bullets: await readBullets(file.data) };
+    } catch {
+      return null;
     }
-    return structures.get(cvId) ?? null;
+  };
+  // On mémorise la PROMESSE : deux offres traitées en parallèle ne relisent pas le même fichier
+  const structureOf = (cvId: string) => {
+    if (!parsed.has(cvId)) parsed.set(cvId, parse(cvId));
+    return parsed.get(cvId)!;
   };
 
   let prepared = 0;
@@ -41,8 +49,16 @@ export async function preparePacks(userId: string, client: Anthropic, limit: num
     const lang = detectLanguage(`${offer.title}\n${offer.description}\n${offer.qualifications}`);
     const cv = pickCv(cvList, lang)!;
     try {
-      const structure = await structureOf(cv.id);
-      const tailoring = structure ? await tailorCv(client, structure, offer, lang) : null;
+      const cvFile = await structureOf(cv.id);
+      const tailoring = cvFile ? await tailorCv(client, cvFile.structure, offer, lang) : null;
+      // Puces reformulées avec les termes de l'offre. Un échec ici n'empêche pas la préparation :
+      // le CV garde alors seulement le titre et l'ordre des compétences adaptés.
+      if (tailoring && cvFile) {
+        tailoring.bullets = await rewriteBullets(client, cvFile.bullets, offer, cv.text).catch(err => {
+          console.error('[apply-pack] reformulation', err instanceof Error ? err.message : err);
+          return [];
+        });
+      }
       if (!offer.coverLetter) {
         const letter = await generateCoverLetter(client, cv.text, offer);
         await setCoverLetter(userId, offer.offerId, letter.slice(0, MAX_LETTER_CHARS));

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
-import { markSent, retryPack, skipPack, type ApplyResult } from '../../apply-actions';
+import { markSent, retryPack, revertRewrites, skipPack, type ApplyResult } from '../../apply-actions';
 import { ResultMessage } from '../ResultMessage';
 import { CopyButton } from './CopyButton';
 
@@ -10,6 +10,7 @@ export interface PackView {
   offerId: string; title: string; company: string; location: string; url: string; score: number | null;
   status: 'ready' | 'error'; lang: 'fr' | 'en'; cvName: string | null; cvKind: 'docx' | 'pdf' | null;
   changes: string[]; coverLetter: string | null; error: string | null;
+  rewrites: { original: string; text: string; fromOffer: string[] }[];
 }
 export interface AnswerView { label: string; value: string }
 
@@ -56,6 +57,31 @@ export function ApplyPackCard({ p, answers }: { p: PackView; answers: AnswerView
             CV « {p.cvName ?? 'supprimé'} »
             {p.changes.length > 0 ? ` — ${p.changes.join(' · ')}` : p.cvKind === 'docx' ? ' — aucune retouche utile' : ' — joint tel quel'}
           </p>
+
+          {/* Puces reformulées : appliquées automatiquement, à relire */}
+          {p.rewrites.length > 0 && (
+            <details className="rounded-md border px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium">
+                {p.rewrites.length} puce{p.rewrites.length > 1 ? 's' : ''} reformulée{p.rewrites.length > 1 ? 's' : ''} avec les termes de l&apos;offre — à relire
+              </summary>
+              <ul className="mt-2 space-y-3">
+                {p.rewrites.map((r, i) => (
+                  <li key={i} className="space-y-1">
+                    <p className="text-gray-500 line-through decoration-gray-300">{r.original}</p>
+                    <p className="text-gray-900">{r.text}</p>
+                    {r.fromOffer.length > 0 && (
+                      <p className="text-xs text-amber-800" title="Termes absents de ton CV, repris de l'offre : vérifie qu'ils décrivent bien ce que tu as fait">
+                        Repris de l&apos;offre : {r.fromOffer.map(t => <span key={t} className="mr-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium">{t}</span>)}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <button onClick={() => run(() => revertRewrites(p.offerId))} disabled={pending} className="mt-3 rounded-md border px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100">
+                Annuler les reformulations
+              </button>
+            </details>
+          )}
 
           {/* 3. Lettre et réponses à coller */}
           <details className="rounded-md border px-3 py-2 text-sm">

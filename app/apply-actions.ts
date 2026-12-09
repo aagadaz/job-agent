@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { requireUserId } from '@/lib/session';
 import { decrypt } from '@/lib/crypto';
 import { getUserWithProfile } from '@/db/dashboard';
-import { deletePack, saveApplySettings, setPackStatus } from '@/db/apply-packs';
+import { clearPackRewrites, deletePack, saveApplySettings, setPackStatus } from '@/db/apply-packs';
 import { preparePacks } from '@/lib/pack-runner';
 import { ANSWER_FIELDS, MAX_ANSWER_CHARS } from '@/lib/apply-answers';
 import { changeStatus } from './actions';
@@ -67,6 +67,14 @@ export async function markSent(offerId: string): Promise<ApplyResult> {
   const r = await changeStatus(id, 'applied');
   refresh();
   return { ok: true, message: r.message || 'Notée comme envoyée.' };
+}
+
+/** Le CV de cette candidature revient à tes puces d'origine. */
+export async function revertRewrites(offerId: string): Promise<ApplyResult> {
+  const userId = await requireUserId();
+  const ok = await clearPackRewrites(userId, OfferId.parse(offerId));
+  refresh();
+  return ok ? { ok: true, message: 'Puces d’origine rétablies.' } : { ok: false, message: 'Préparation introuvable.' };
 }
 
 /** « Passer » : l'offre ne t'intéresse pas finalement. Elle reste dans le fil, hors de la pile. */

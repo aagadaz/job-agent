@@ -22,6 +22,7 @@ export default async function ApplyPage() {
       ...(p.tailoring?.skills.length ? ['compétences réordonnées selon l’offre'] : []),
     ],
     coverLetter: p.coverLetter, error: p.error,
+    rewrites: (p.tailoring?.bullets ?? []).map(b => ({ original: b.original, text: b.text, fromOffer: b.fromOffer })),
   }));
   const answers = ANSWER_FIELDS
     .filter(f => settings.answers[f.key])
@@ -43,7 +44,7 @@ export default async function ApplyPage() {
 
       <p className="rounded-lg border bg-white px-4 py-3 text-sm text-gray-600">
         Chaque matin, l&apos;agent prépare les meilleures offres : le CV dans la langue de l&apos;offre (adapté si c&apos;est un
-        Word) et la lettre de motivation. <b>L&apos;envoi reste ton geste</b> : ouvre l&apos;offre, dépose le CV, colle la lettre,
+        Word : titre, ordre des compétences et puces reformulées avec les termes de l&apos;offre, sans rien inventer) et la lettre de motivation. <b>L&apos;envoi reste ton geste</b> : ouvre l&apos;offre, dépose le CV, colle la lettre,
         réponds aux questions, envoie, puis clique sur « J&apos;ai envoyé ». Le suivi Candidatures et ton Google Sheet se mettent à jour.
       </p>
 

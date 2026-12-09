@@ -260,7 +260,12 @@ export const applyPacks = pgTable('apply_packs', {
   lang: text('lang').$type<'fr' | 'en'>().notNull(),
   cvId: uuid('cv_id').references(() => cvs.id, { onDelete: 'set null' }),
   // { title, skills: [{ label, items }] } ; null = CV joint tel quel (PDF, ou rien à adapter)
-  tailoring: jsonb('tailoring').$type<{ title: string | null; skills: { label: string; items: string[] }[] }>(),
+  // bullets : puces reformulées avec le vocabulaire de l'offre (texte d'origine gardé pour vérifier)
+  tailoring: jsonb('tailoring').$type<{
+    title: string | null;
+    skills: { label: string; items: string[] }[];
+    bullets?: { id: number; original: string; text: string; fromOffer: string[] }[];
+  }>(),
   error: text('error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

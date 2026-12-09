@@ -88,6 +88,15 @@ export async function setPackStatus(userId: string, offerId: string, status: Pac
   return rows.length === 1;
 }
 
+/** « Annuler les reformulations » : le CV revient à tes puces d'origine (titre et compétences gardés). */
+export async function clearPackRewrites(userId: string, offerId: string): Promise<boolean> {
+  const rows = await db.update(applyPacks)
+    .set({ tailoring: sql`jsonb_set(${applyPacks.tailoring}, '{bullets}', '[]'::jsonb)`, updatedAt: new Date() })
+    .where(and(eq(applyPacks.userId, userId), eq(applyPacks.offerId, offerId), sql`${applyPacks.tailoring} is not null`))
+    .returning({ offerId: applyPacks.offerId });
+  return rows.length === 1;
+}
+
 /** Retire une préparation (pour la refaire). */
 export async function deletePack(userId: string, offerId: string): Promise<void> {
   await db.delete(applyPacks).where(and(eq(applyPacks.userId, userId), eq(applyPacks.offerId, offerId)));

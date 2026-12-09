@@ -23,7 +23,11 @@ const MAX_DOCX_BYTES = 4 * 1024 * 1024;
 
 export interface SkillLine { label: string; items: string[] }
 export interface CvStructure { title: string | null; skills: SkillLine[] }
-export interface Tailoring { title: string | null; skills: SkillLine[] }
+/** Une puce d'expérience ou de projet. `label` = début en gras jusqu'aux deux-points (gardé tel quel). */
+export interface Bullet { id: number; label: string; body: string }
+/** Reformulation acceptée d'une puce : `original` sert à vérifier que le CV n'a pas changé depuis. */
+export interface BulletRewrite { id: number; original: string; text: string; fromOffer: string[] }
+export interface Tailoring { title: string | null; skills: SkillLine[]; bullets?: BulletRewrite[] }
 
 /** Est-ce une archive .docx (ZIP qui contient word/document.xml) ? */
 export async function isDocx(data: Uint8Array): Promise<boolean> {
@@ -88,6 +92,61 @@ const norm = (s: string) => fold(s).replace(/[^a-z]/g, '');
 const isHeading = (text: string) => /[A-ZÀ-Ý]{3}/.test(text) && text === text.toUpperCase() && !text.includes(':');
 
 interface Located { p: Element; text: string }
+
+const BULLET_SECTIONS = new Set([
+  'experiences', 'experience', 'experiencesprofessionnelles', 'experienceprofessionnelle', 'professionalexperience', 'workexperience',
+  'projets', 'projects', 'projetspersonnels', 'personalprojects', 'projetsacademiques', 'academicprojects',
+]);
+
+/** Run en gras : <w:b/> (ou <w:b w:val="1"/>) dans sa mise en forme. */
+function isBold(r: Element): boolean {
+  const b = byTag(r, 'b')[0];
+  if (!b) return false;
+  const v = b.getAttributeNS(W, 'val') || b.getAttribute('w:val');
+  return v !== '0' && v !== 'false';
+}
+
+/** Longueur du libellé en gras « Pipeline de machine learning: » (espaces suivants compris), 0 s'il n'y en a pas. */
+function labelLength(p: Element): number {
+  const runs = runsOf(p);
+  let bold = '';
+  for (const r of runs) {
+    if (!isBold(r)) break;
+    bold += runText(r);
+  }
+  const full = paragraphText(p);
+  // Deux-points dans le gras (« Libellé: ») ou juste après, hors gras (« Libellé » puis « : … »)
+  let colon = bold.indexOf(':');
+  if (colon < 0 && bold.trim()) {
+    const next = /^\s*:/.exec(full.slice(bold.length));
+    if (next) colon = bold.length + next[0].length - 1;
+  }
+  if (colon < 0) return 0;
+  let end = colon + 1;
+  while (end < full.length && /\s/.test(full[end])) end++;
+  return end;
+}
+
+/** Puces (paragraphes numérotés) des sections Expériences et Projets, dans l'ordre du document. */
+function locateBullets(doc: Document): { p: Element; bullet: Bullet }[] {
+  const out: { p: Element; bullet: Bullet }[] = [];
+  let section = '';
+  for (const p of byTag(doc, 'p')) {
+    const text = paragraphText(p).trim();
+    if (!text) continue;
+    if (isHeading(text)) { section = norm(text); continue; }
+    if (!BULLET_SECTIONS.has(section) || byTag(p, 'numPr').length === 0) continue;
+    const full = paragraphText(p);
+    const cut = labelLength(p);
+    out.push({ p, bullet: { id: out.length, label: full.slice(0, cut).trim(), body: full.slice(cut).trim() } });
+  }
+  return out;
+}
+
+export async function readBullets(data: Uint8Array): Promise<Bullet[]> {
+  const { doc } = await load(data);
+  return locateBullets(doc).map(x => x.bullet);
+}
 
 /** Le titre (2e paragraphe non vide, sous le nom) et les lignes « Libellé : a, b, c » de la section compétences. */
 function locate(doc: Document): { title: Located | null; skills: (Located & SkillLine)[] } {
@@ -182,6 +241,18 @@ export async function tailorDocx(data: Uint8Array, tailoring: Tailoring): Promis
     // Les espaces de tête du paragraphe ont été retirés par trim() : on recale la position
     const lead = paragraphText(line.p).length - paragraphText(line.p).trimStart().length;
     rewriteAfter(line.p, lead + colon + 1, ` ${wanted.items.join(', ')}`);
+  }
+
+  // Puces reformulées : appliquées seulement si la puce du fichier est TOUJOURS celle qui a été
+  // reformulée (CV remplacé entre-temps → puce différente → on n'y touche pas)
+  if (tailoring.bullets?.length) {
+    const located = locateBullets(doc);
+    for (const rw of tailoring.bullets) {
+      const target = located[rw.id];
+      if (!target || fold(target.bullet.body) !== fold(rw.original)) continue;
+      const cut = labelLength(target.p);
+      rewriteAfter(target.p, cut, rw.text);
+    }
   }
 
   zip.file(DOC_PATH, new XMLSerializer().serializeToString(doc));
